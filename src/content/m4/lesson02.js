@@ -47,7 +47,7 @@ public class ProdutoService {
         return rep.findAll();
     }
 }` },
-    { t: 'p', text: 'O Spring DataJPA já cria uma implementação de ProdutoRepositorio. O service recebe essa implementação pelo construtor sem precisar new. Isto é a forma mais recomendada.' },
+    { t: 'p', text: 'O container do Spring já conhece uma implementação de `ProdutoRepositorio` registrada com `@Repository`. O service recebe essa implementação pelo construtor sem precisar de `new`. Esta é a forma mais recomendada.' },
     { t: 'h2', text: 'Tipos de Injeção de Dependências' },
     { t: 'code', lang: 'java', caption: 'Setter Injection', code: `@Service
 public class VendaService {
@@ -66,9 +66,9 @@ public class EstoqueService {
     { t: 'p', text: 'A recomendação do Spring Boot 3 e Java 17+ é usar **constructor injection** como padrão. Ela facilita testes unitários e deixa as dependências explícitas.' },
     { t: 'h2', text: 'O Spring Container na Prática' },
     { t: 'code', lang: 'java', caption: 'Ciclo de vida de um bean', code: `@SpringBootApplication
-public class TaskflowApplication {
+public class TaskFlowApplication {
     public static void main(String[] args) {
-        SpringApplication.run(TaskflowApplication.class, args);
+        SpringApplication.run(TaskFlowApplication.class, args);
     }
 }
 
@@ -77,7 +77,7 @@ class UsuarioService {}
 
 @Component
 class EmailService {}` },
-    { t: 'p', text: 'O main() inicia o container. O Spring cria instâncias únicas de UsuarioService e EmailService, e injeta automaticamente uma na outra se houver dependência. Você jamais escreveu "new JpaTaskRepository()".' },
+    { t: 'p', text: 'O main() inicia o container. O Spring cria instâncias únicas de UsuarioService e EmailService, e injeta automaticamente uma na outra se houver dependência. Você jamais escreveu "new InMemoryTaskRepository()".' },
     { t: 'code', lang: 'java', code: `// Por padrão, os beans são singleton — uma única instância por aplicação
 // Use @Scope("prototype") ou @Scope("request") para mudar` },
     { t: 'p', text: 'A injeção funciona apenas com tipos conhecidos pelo container. Quando você precisa de uma classe que não declara anotações Spring, use @Component ou registre manualmente via @Configuration.' },
@@ -91,7 +91,7 @@ class ProdutoRepositorioBanco implements ProdutoRepositorio {}` },
     { t: 'p', text: 'O código que usa ProdutoRepositorio não muda. Spring injeta a nova implementação automaticamente. Além disso, em testes unitários você passa mocks pelos construtores sem envolver o container.' },
     { t: 'h2', text: 'Exemplo completo: TaskFlow API' },
     { t: 'code', lang: 'java', caption: 'TaskFlow - sem new', code: `@RestController
-@RequestMapping("/api/tarefas")
+@RequestMapping("/api/tasks")
 class TaskController {
     private final TaskService service;
     
@@ -100,13 +100,12 @@ class TaskController {
     }
     
     @GetMapping
-    public ResponseEntity<List<DTO.TarefaResposta>> listar() {
-        return ResponseEntity.ok(service.listarTarefas());
+    public ResponseEntity<List<Task>> listar() {
+        return ResponseEntity.ok(service.listar());
     }
 }
 
 @Service
-@Transactional
 class TaskService {
     private final TaskRepository repo;
     
@@ -114,13 +113,19 @@ class TaskService {
         this.repo = repo;
     }
     
-    public List<Tarefa> listarTarefas() {
+    public List<Task> listar() {
         return repo.findAll();
     }
 }
 
 @Repository
-interface TaskRepository extends JpaRepository<Tarefa, Long> {}` },
+class InMemoryTaskRepository {
+    private final Map<Long, Task> tarefas = new ConcurrentHashMap<>();
+    
+    public List<Task> findAll() {
+        return List.copyOf(tarefas.values());
+    }
+}` },
   ],
 
   commonMistakes: [
@@ -129,12 +134,12 @@ interface TaskRepository extends JpaRepository<Tarefa, Long> {}` },
       text: 'Dificulta testes unitários e esconde dependências. A classe parece "completa", mas exige Spring para funcionar. Prefira constructor injection. As dependências ficam visíveis e testáveis.',
     },
     {
-      title: 'Esquecer @Transactional no service',
-      text: 'Operações no banco sem transação causam erros de inconsistência se ocorrer exceção. Marque métodos que alteram dados com @Transactional. O Spring gerencia commit/rollback.',
+      title: 'Criar dependências com `new` dentro da classe',
+      text: 'Se o service instancia suas próprias dependências (new InMemoryTaskRepository(), new EmailService()), o acoplamento volta e testes ficam difíceis. Deixe o container Spring fornecer as dependências pelo construtor.',
     },
     {
       title: 'Usar tipo de classe concreta no construtor em vez de interface',
-      text: 'Spring só injeta implementações por proxy. Interface é obrigatória para JpaRepository. Use interface como parâmetro do construtor.',
+      text: 'Declarar o parâmetro do construtor como a classe concreta impede trocar a implementação (em memória, por banco, por mock). Use a interface como tipo do parâmetro e deixe o Spring escolher a implementação registrada.',
     },
   ],
 
@@ -169,10 +174,10 @@ interface TaskRepository extends JpaRepository<Tarefa, Long> {}` },
       type: 'mc',
       question: 'Qual é a principal diferença entre field injection e constructor injection no Spring?',
       options: [
-        { label: 'A injeção por campo é mais rápida em execução', correct: false },
-        { label: 'A injeção por construtor exige menos código', correct: false },
-        { label: 'A injeção por construtor deixa dependências explícitas e facilita testes', correct: true },
-        { label: 'A injeção por campo permite uso de campos final', correct: false },
+        'A injeção por campo é mais rápida em execução',
+        'A injeção por construtor exige menos código',
+        'A injeção por construtor deixa dependências explícitas e facilita testes',
+        'A injeção por campo permite uso de campos final',
       ],
       answer: 2,
       explanation:
@@ -231,10 +236,10 @@ class ContaBancaria {
       type: 'mc',
       question: 'O que a anotação @Autowired faz no construtor por padrão?',
       options: [
-        { label: 'Faz o Spring buscar um bean pelo nome', correct: false },
-        { label: 'Marca o construtor para receber uma dependência automaticamente', correct: true },
-        { label: 'Marca o método para ser executado depois da injeção', correct: false },
-        { label: 'Permite múltiplas implementações da mesma interface', correct: false },
+        'Faz o Spring buscar um bean pelo nome',
+        'Marca o construtor para receber uma dependência automaticamente',
+        'Marca o método para ser executado depois da injeção',
+        'Permite múltiplas implementações da mesma interface',
       ],
       answer: 1,
       explanation: 'Em construtores únicos, o Spring injeta automaticamente as dependências sem precisar de @Autowired explícito. Quando há mais de um construtor elegível, a anotação é obrigatória para esclarecer.',
@@ -244,14 +249,14 @@ class ContaBancaria {
       type: 'mc',
       question: 'Como você resolve a ambiguidade quando há múltiplas implementações de uma interface?',
       options: [
-        { label: 'Usar @Autowired(required = false)', correct: false },
-        { label: 'Anotar a classe correta com @Primary', correct: true },
-        { label: 'Excluir as outras implementações', correct: false },
-        { label: 'Declarar @Qualifier no construtor', correct: false },
+        'Usar @Autowired(required = false)',
+        'Anotar a classe correta com @Primary',
+        'Excluir as outras implementações',
+        'Declarar o construtor como private',
       ],
       answer: 1,
       explanation:
-        'Você pode usar @Primary na implementação preferida ou @Qualifier("nome") no construtor para escolher especificamente.',
+        'Com várias implementações da mesma interface, o Spring não sabe qual escolher. **@Primary** marca a preferida; a alternativa seria usar `@Qualifier("nome")` no construtor para apontar um bean específico. As demais opções não resolvem a ambiguidade: `required = false` apenas evita falhar se não houver bean, excluir classes quebra o projeto e construtor private nem seria chamado pelo container.',
     },
   ],
 
